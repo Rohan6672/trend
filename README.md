@@ -1,0 +1,1 @@
+# Sephora Trend Research Platform
