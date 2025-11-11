@@ -452,6 +452,29 @@ def init_state() -> None:
         st.session_state["backend_checked"] = False
     if "api_base_url" not in st.session_state:
         st.session_state["api_base_url"] = API_BASE_URL
+    if "auto_loaded" not in st.session_state:
+        st.session_state["auto_loaded"] = False
+
+    # Auto-load trends from backend on first run
+    if not st.session_state["auto_loaded"]:
+        # Check backend connection
+        if check_backend_health():
+            st.session_state["backend_connected"] = True
+            st.session_state["backend_checked"] = True
+
+            # Auto-load recent trends from backend
+            backend_trends = load_recent_trends_backend(limit=100)
+            if backend_trends and len(backend_trends) > 0:
+                mapped_trends = [map_backend_trend_to_frontend(t) for t in backend_trends]
+                # Merge with base trends (avoid duplicates by name)
+                existing_names = {t["name"] for t in st.session_state["all_trends"]}
+                new_trends = [t for t in mapped_trends if t["name"] not in existing_names]
+
+                if new_trends:
+                    # Add backend trends to the beginning
+                    st.session_state["all_trends"] = new_trends + st.session_state["all_trends"]
+
+        st.session_state["auto_loaded"] = True
 
 
 # ===== UI RENDERING FUNCTIONS =====
@@ -574,6 +597,12 @@ def render_trend_card(trend: Trend) -> None:
 def render_trends_view() -> None:
     render_header("Sephora Trend Discovery")
     trends = st.session_state["all_trends"]
+
+    # Show auto-load status
+    if st.session_state.get("backend_connected") and st.session_state.get("auto_loaded"):
+        backend_count = len([t for t in trends if "Backend AI Discovery" in t.get("sources", [])])
+        if backend_count > 0:
+            st.info(f"✨ Auto-loaded {backend_count} trends from backend API | Total: {len(trends)} trends")
 
     # Category tabs using pills layout
     st.markdown("### Filter by Category")
